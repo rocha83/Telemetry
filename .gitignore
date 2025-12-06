@@ -1,0 +1,7 @@
+﻿################################################################################
+# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
+################################################################################
+
+/Rochas.Telemetry/.vs
+/Rochas.Telemetry/bin/Release
+/Rochas.Telemetry/obj
