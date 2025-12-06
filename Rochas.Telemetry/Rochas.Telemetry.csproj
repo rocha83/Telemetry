@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>enable</Nullable>
+    <Title>Rochas.Telemetry</Title>
+    <Authors>Renato Rocha</Authors>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <Version>1.0.0</Version>
+    <Description>A .NET Class Level Telemetry Library</Description>
+    <Copyright>Renato Rocha</Copyright>
+    <PackageIcon>telemetry.jpg</PackageIcon>
+    <RepositoryType>Git</RepositoryType>
+    <PackageTags>object class level service component observer realtime health check cpu memory activity operation OTLP telemetry</PackageTags>
+    <RepositoryUrl>https://github.com/rocha83/telemetry</RepositoryUrl>
+    <PackageLicenseFile>GNUv2_License.txt</PackageLicenseFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Rochas.Extensions" Version="1.2.2" />
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="GNUv2_License.txt">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Update="telemetry.jpg">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
+
+</Project>
