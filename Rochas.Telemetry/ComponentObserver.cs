@@ -28,6 +28,14 @@ namespace Rochas.Telemetry
 
         public bool ActivityLog { get; set; }
 
+        public Activity? StartActivity(string actionName)
+        {
+            var activity = _activitySource.StartActivity(actionName);
+            if (ActivityLog && activity != null)
+                _activityHistory.Enqueue(activity);
+            return activity;
+        }
+
         public async Task ExecuteTimed(string actionName, Func<Task> action)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));

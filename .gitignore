@@ -3,5 +3,11 @@
 ################################################################################
 
 /Rochas.Telemetry/.vs
-/Rochas.Telemetry/bin/Release
+/Rochas.Telemetry/bin
 /Rochas.Telemetry/obj
+
+# Test artifacts
+/Rochas.Telemetry.Tests/bin
+/Rochas.Telemetry.Tests/obj
+/Rochas.Telemetry.Tests/TestResults
+*.nupkg
