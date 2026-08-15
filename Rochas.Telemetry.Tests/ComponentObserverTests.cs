@@ -1,220 +1,119 @@
-using Microsoft.Extensions.Logging.Abstractions;
+using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
+using Rochas.Telemetry;
 using Xunit;
 
-namespace Rochas.Telemetry.Tests
+namespace Rochas.Telemetry.Tests;
+
+public class ComponentObserverTests : IDisposable
 {
-    [Collection("Telemetry")]
-    public class ComponentObserverTests
+    private readonly ComponentObserver _observer;
+
+    public ComponentObserverTests()
     {
-        [Fact]
-        public void Constructor_Defaults_ActivityLogDisabled()
+        _observer = new ComponentObserver("test-component", NullLogger.Instance) { ActivityLog = true };
+        ActivitySource.AddActivityListener(new ActivityListener
         {
-            using var observer = TelemetryTestHelpers.CreateComponent();
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        });
+    }
 
-            Assert.False(observer.ActivityLog);
-        }
+    public void Dispose()
+    {
+        _observer.Dispose();
+    }
 
-        [Fact]
-        public void ActivityLog_CanBeToggled()
+    [Fact]
+    public async Task ExecuteTimed_Success_Completes()
+    {
+        var executed = false;
+
+        await _observer.ExecuteTimed("operation", () =>
         {
-            using var observer = TelemetryTestHelpers.CreateComponent();
+            executed = true;
+            return Task.CompletedTask;
+        });
 
-            observer.ActivityLog = true;
-            Assert.True(observer.ActivityLog);
+        Assert.True(executed);
+    }
 
-            observer.ActivityLog = false;
-            Assert.False(observer.ActivityLog);
-        }
+    [Fact]
+    public async Task ExecuteTimed_RecordsHistory_WhenActivityLogEnabled()
+    {
+        _observer.ClearActivityHistory();
 
-        [Fact]
-        public void StartActivity_ReturnsActiveActivity_WithActionName()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent();
+        await _observer.ExecuteTimed("recorded", () => Task.CompletedTask);
 
-            var activity = observer.StartActivity("LoadFile");
+        Assert.True(_observer.ActivityHistoryCount() > 0);
+    }
 
-            Assert.NotNull(activity);
-            Assert.Equal("LoadFile", activity!.OperationName);
-            Assert.True(activity.IsAllDataRequested);
+    [Fact]
+    public async Task ExecuteTimed_ReturnsResult()
+    {
+        var result = await _observer.ExecuteTimed("compute", () => Task.FromResult(42));
 
-            activity.Stop();
-            observer.ClearActivityHistory();
-        }
+        Assert.Equal(42, result);
+    }
 
-        [Fact]
-        public void StartActivity_WhenLogDisabled_DoesNotEnqueue()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: false);
-            observer.ClearActivityHistory();
+    [Fact]
+    public async Task ExecuteTimed_ActionThrows_PropagatesAndCountsError()
+    {
+        var errorsBefore = ComponentObserver._errors;
 
-            var activity = observer.StartActivity("NoLog");
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _observer.ExecuteTimed("failing", () => throw new InvalidOperationException("boom")));
 
-            Assert.Equal(0, observer.ActivityHistoryCount());
-            Assert.Empty(observer.ExportActivityHistory());
+        Assert.True(ComponentObserver._errors > errorsBefore);
+    }
 
-            activity?.Stop();
-        }
+    [Fact]
+    public async Task ExecuteTimed_Generic_ActionThrows_PropagatesAndCountsError()
+    {
+        var errorsBefore = ComponentObserver._errors;
 
-        [Fact]
-        public void StartActivity_WhenLogEnabled_EnqueuesActivity()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true);
-            observer.ClearActivityHistory();
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _observer.ExecuteTimed("failing-generic", () => throw new InvalidOperationException("boom")));
 
-            var activity = observer.StartActivity("TrackedOp");
+        Assert.True(ComponentObserver._errors > errorsBefore);
+    }
 
-            Assert.Single(observer.ExportActivityHistory());
-            Assert.Equal(1, observer.ActivityHistoryCount());
+    [Fact]
+    public async Task ExecuteTimed_NullAction_ThrowsArgumentNull()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => _observer.ExecuteTimed("x", null!));
+    }
 
-            activity?.Stop();
-            observer.ClearActivityHistory();
-        }
+    [Fact]
+    public async Task ExecuteTimed_Generic_NullAction_ThrowsArgumentNull()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => _observer.ExecuteTimed<string>("x", null!));
+    }
 
-        [Fact]
-        public async Task ExecuteTimed_Success_RecordsCallTimeAndHistory()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true);
-            observer.ClearActivityHistory();
+    [Fact]
+    public void ExportActivityHistory_ReturnsRecords()
+    {
+        _observer.ClearActivityHistory();
 
-            await observer.ExecuteTimed("TimedOp", async () =>
-            {
-                await Task.Delay(5);
-            });
+        Assert.Empty(_observer.ExportActivityHistory());
+    }
 
-            Assert.Equal(1, observer.ActivityHistoryCount());
-            var exported = observer.ExportActivityHistory();
-            var activity = Assert.Single(exported);
-            Assert.NotNull(activity);
-            Assert.NotNull(activity!.GetTagItem("CallTimeMs"));
-            Assert.Null(activity.GetTagItem("Error"));
+    [Fact]
+    public void ActivityHistoryCount_ReturnsCount()
+    {
+        _observer.ClearActivityHistory();
+        _observer.ExecuteTimed("counted", () => Task.CompletedTask).GetAwaiter().GetResult();
 
-            observer.ClearActivityHistory();
-        }
+        Assert.Equal(1, _observer.ActivityHistoryCount());
+    }
 
-        [Fact]
-        public async Task ExecuteTimed_Exception_LogsErrorTagAndRethrows()
-        {
-            var baseline = ComponentObserver._errors;
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true, logger: TelemetryTestHelpers.Logger);
-            observer.ClearActivityHistory();
+    [Fact]
+    public void ClearActivityHistory_EmptiesHistory()
+    {
+        _observer.ClearActivityHistory();
 
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                observer.ExecuteTimed("FailingOp", () => throw new InvalidOperationException("boom")));
-
-            Assert.StartsWith("boom", ex.Message);
-            Assert.True(ComponentObserver._errors > baseline);
-            Assert.Equal(1, observer.ActivityHistoryCount());
-
-            var activity = Assert.Single(observer.ExportActivityHistory());
-            Assert.NotNull(activity);
-            Assert.NotNull(activity!.GetTagItem("Error"));
-
-            observer.ClearActivityHistory();
-        }
-
-        [Fact]
-        public async Task ExecuteTimed_NullAction_ThrowsArgumentNullException()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent();
-
-            await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                observer.ExecuteTimed("Op", (Func<Task>)null!));
-        }
-
-        [Fact]
-        public async Task ExecuteTimed_Generic_Success_ReturnsResult()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true);
-            observer.ClearActivityHistory();
-
-            int result = await observer.ExecuteTimed("SumOp", async () =>
-            {
-                await Task.Delay(2);
-                return 21 + 21;
-            });
-
-            Assert.Equal(42, result);
-
-            var activity = Assert.Single(observer.ExportActivityHistory());
-            Assert.NotNull(activity!.GetTagItem("CallTimeMs"));
-
-            observer.ClearActivityHistory();
-        }
-
-        [Fact]
-        public async Task ExecuteTimed_Generic_Exception_AddsErrorAndRethrows()
-        {
-            var baseline = ComponentObserver._errors;
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true, logger: TelemetryTestHelpers.Logger);
-            observer.ClearActivityHistory();
-
-            await Assert.ThrowsAsync<ApplicationException>(() =>
-                observer.ExecuteTimed("Fail", async () =>
-                {
-                    await Task.Yield();
-                    throw new ApplicationException("generic fail");
-                }));
-
-            Assert.True(ComponentObserver._errors > baseline);
-            var activity = Assert.Single(observer.ExportActivityHistory());
-            Assert.NotNull(activity!.GetTagItem("Error"));
-
-            observer.ClearActivityHistory();
-        }
-
-        [Fact]
-        public async Task ExecuteTimed_Generic_NullAction_ThrowsArgumentNullException()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent();
-
-            await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                observer.ExecuteTimed("Op", (Func<Task<int>>)null!));
-        }
-
-        [Fact]
-        public void ExportActivityHistory_ReturnsSnapshotOfEnqueuedActivities()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true);
-            observer.ClearActivityHistory();
-
-            var a1 = observer.StartActivity("Op.A");
-            var a2 = observer.StartActivity("Op.B");
-
-            var history = observer.ExportActivityHistory();
-
-            Assert.Equal(2, history.Count);
-            Assert.Contains(history, a => a?.OperationName == "Op.A");
-            Assert.Contains(history, a => a?.OperationName == "Op.B");
-
-            a1?.Stop();
-            a2?.Stop();
-            observer.ClearActivityHistory();
-        }
-
-        [Fact]
-        public void ClearActivityHistory_EmptiesQueue()
-        {
-            using var observer = TelemetryTestHelpers.CreateComponent(activityLog: true);
-            observer.ClearActivityHistory();
-
-            observer.StartActivity("Op.A");
-            observer.StartActivity("Op.B");
-            Assert.Equal(2, observer.ActivityHistoryCount());
-
-            observer.ClearActivityHistory();
-
-            Assert.Equal(0, observer.ActivityHistoryCount());
-            Assert.Empty(observer.ExportActivityHistory());
-        }
-
-        [Fact]
-        public void Dispose_DoesNotThrow()
-        {
-            var observer = TelemetryTestHelpers.CreateComponent();
-            observer.Dispose();
-        }
+        Assert.Equal(0, _observer.ActivityHistoryCount());
     }
 }

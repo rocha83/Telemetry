@@ -6,7 +6,7 @@
     <Title>Rochas.Telemetry</Title>
     <Authors>Renato Rocha</Authors>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-    <Version>1.1.0</Version>
+    <Version>1.0.3</Version>
     <Description>A .NET Class Level Telemetry Library</Description>
     <Copyright>Renato Rocha</Copyright>
     <PackageIcon>telemetry.jpg</PackageIcon>
@@ -14,6 +14,7 @@
     <PackageTags>object class level service component observer realtime health check cpu memory activity operation OTLP telemetry</PackageTags>
     <RepositoryUrl>https://github.com/rocha83/telemetry</RepositoryUrl>
     <PackageLicenseFile>GNUv2_License.txt</PackageLicenseFile>
+    <PackageReleaseNotes>v1.0.0 - Initial release: ComponentObserver (timed execution with activity history) and ServiceObserver (real-time snapshots of CPU, memory, threads, uptime, instances and errors).</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

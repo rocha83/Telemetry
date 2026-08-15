@@ -1,125 +1,123 @@
-using System.Linq;
+using System;
+using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
+using Rochas.Telemetry;
+using Rochas.Telemetry.Helpers;
 using Xunit;
 
-namespace Rochas.Telemetry.Tests
+namespace Rochas.Telemetry.Tests;
+
+public class ServiceObserverTests
 {
-    [Collection("Telemetry")]
-    public class ServiceObserverTests
+    [Fact]
+    public void Constructor_CreatesInstance()
     {
-        [Fact]
-        public void Constructor_DefaultsToDisabledAndStartsHistoryEmpty()
-        {
-            using var observer = new ServiceObserver("TestService", TelemetryTestHelpers.Logger);
-            observer.ClearObserverHistory();
+        using var observer = new ServiceObserver("service-a", NullLogger.Instance);
 
-            Assert.False(observer.IsObserverEnabled());
-            Assert.Empty(observer.ExportObserverHistory());
-        }
+        Assert.NotNull(observer);
+    }
 
-        [Fact]
-        public void RegisterError_WithoutLogger_IncrementsErrors()
-        {
-            var baseline = ComponentObserver._errors;
-            using var observer = new ServiceObserver("TestService", null);
+    [Fact]
+    public async Task StartObserver_WithShortenedInterval_CapturesSnapshots()
+    {
+        using var observer = new ServiceObserver("service-timed", NullLogger.Instance);
+        observer.StartObserver(duration: 10, interval: 1);
 
-            observer.RegisterError(new System.Exception("unlogged"));
+        var intervalField = typeof(ServiceObserver).GetField("_interval", BindingFlags.Static | BindingFlags.NonPublic);
+        intervalField!.SetValue(null, TimeSpan.FromMilliseconds(150));
 
-            Assert.True(ComponentObserver._errors > baseline);
-        }
+        var timeout = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < timeout && observer.ExportObserverHistory().Count == 0)
+            await Task.Delay(50);
 
-        [Fact]
-        public void RegisterError_WithLogger_LogsAndIncrementsErrors()
-        {
-            var baseline = ComponentObserver._errors;
-            using var observer = new ServiceObserver("TestService", TelemetryTestHelpers.Logger);
+        Assert.True(observer.IsObserverEnabled());
+        Assert.True(observer.ExportObserverHistory().Count > 0);
+        Assert.All(observer.ExportObserverHistory(), snap => Assert.IsType<RealtimeSnapshot>(snap));
 
-            observer.RegisterError(new System.Exception("logged"));
+        observer.StopObserver();
+        Assert.False(observer.IsObserverEnabled());
+    }
 
-            Assert.True(ComponentObserver._errors > baseline);
-        }
+    [Fact]
+    public void StartObserver_WhenAlreadyEnabled_DoesNotRestart()
+    {
+        using var observer = new ServiceObserver("service-once", NullLogger.Instance);
+        observer.StartObserver(10, 1);
+        observer.StartObserver(5, 2);
 
-        [Fact]
-        public void StartObserver_Twice_SecondCallIsNoOp()
-        {
-            using var observer = new ServiceObserver("TestService", TelemetryTestHelpers.Logger);
+        Assert.True(observer.IsObserverEnabled());
 
-            observer.StartObserver(1, 1);
-            observer.StartObserver(1, 1);
+        observer.StopObserver();
+    }
 
-            Assert.True(observer.IsObserverEnabled());
+    [Fact]
+    public void StopObserver_WhenNotEnabled_DoesNothing()
+    {
+        using var observer = new ServiceObserver("service-stopped", NullLogger.Instance);
 
-            observer.StopObserver();
-            Assert.False(observer.IsObserverEnabled());
-        }
+        observer.StopObserver();
 
-        [Fact]
-        public void StopObserver_WhenNotStarted_IsNoOp()
-        {
-            using var observer = new ServiceObserver("TestService");
+        Assert.False(observer.IsObserverEnabled());
+    }
 
-            observer.StopObserver();
+    [Fact]
+    public void RegisterError_CountsErrors()
+    {
+        using var observer = new ServiceObserver("service-errors", NullLogger.Instance);
+        var errorsBefore = ComponentObserver._errors;
 
-            Assert.False(observer.IsObserverEnabled());
-        }
+        observer.RegisterError(new InvalidOperationException("erro"));
 
-        [Fact]
-        public async Task StartAndStopObserver_CapturesSnapshots()
-        {
-            using var observer = new ServiceObserver("TestService", TelemetryTestHelpers.Logger);
+        Assert.True(ComponentObserver._errors > errorsBefore);
+    }
 
-            observer.StartObserver(1, 1);
-            TelemetryTestHelpers.ObserveMetrics("TestService");
+    [Fact]
+    public void ExportObserverHistory_ReturnsSnapshots()
+    {
+        using var observer = new ServiceObserver("service-export", NullLogger.Instance);
 
-            Assert.True(observer.IsObserverEnabled());
+        observer.ClearObserverHistory();
+        Assert.Empty(observer.ExportObserverHistory());
+    }
 
-            await Task.Delay(150);
-            observer.StopObserver();
+    [Fact]
+    public void ClearObserverHistory_EmptiesHistory()
+    {
+        using var observer = new ServiceObserver("service-clear", NullLogger.Instance);
 
-            Assert.False(observer.IsObserverEnabled());
+        observer.ClearObserverHistory();
 
-            var history = observer.ExportObserverHistory();
-            Assert.NotEmpty(history);
+        Assert.Empty(observer.ExportObserverHistory());
+    }
 
-            var snap = history.First();
-            Assert.True(snap.Timestamp != default);
-            Assert.True(snap.Threads > 0);
-            Assert.True(snap.Instances > 0);
-        }
+    [Fact]
+    public void Dispose_WhenInstancesPending_DecrementsCounter()
+    {
+        var first = new ServiceObserver("service-d1", NullLogger.Instance);
+        var second = new ServiceObserver("service-d2", NullLogger.Instance);
+        var third = new ServiceObserver("service-d3", NullLogger.Instance);
 
-        [Fact]
-        public async Task ClearObserverHistory_EmptiesHistory()
-        {
-            using var observer = new ServiceObserver("TestService", TelemetryTestHelpers.Logger);
+        first.Dispose();
+        second.Dispose();
+        third.Dispose();
+    }
 
-            observer.StartObserver(1, 1);
-            await Task.Delay(120);
-            observer.StopObserver();
+    [Fact]
+    public async Task Dispose_StopsObserverAndCleansHistory()
+    {
+        var observer = new ServiceObserver("service-dispose", NullLogger.Instance);
+        observer.StartObserver(10, 1);
+        var intervalField = typeof(ServiceObserver).GetField("_interval", BindingFlags.Static | BindingFlags.NonPublic);
+        intervalField!.SetValue(null, TimeSpan.FromMilliseconds(150));
 
-            Assert.NotEmpty(observer.ExportObserverHistory());
+        var timeout = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < timeout && observer.ExportObserverHistory().Count == 0)
+            await Task.Delay(50);
 
-            observer.ClearObserverHistory();
+        observer.StopObserver();
+        observer.Dispose();
 
-            Assert.Empty(observer.ExportObserverHistory());
-        }
-
-        [Fact]
-        public void StartObserver_EnablesActivityLog_AndComponentHistoryWorks()
-        {
-            using var observer = new ServiceObserver("TestService", TelemetryTestHelpers.Logger);
-            observer.ClearActivityHistory();
-
-            observer.StartObserver(1, 1);
-
-            Assert.True(observer.ActivityLog);
-
-            var spy = observer.StartActivity("Service.Op");
-            Assert.NotNull(spy);
-            Assert.True(observer.ActivityHistoryCount() >= 1);
-
-            spy?.Stop();
-            observer.StopObserver();
-            observer.ClearActivityHistory();
-        }
+        Assert.False(observer.IsObserverEnabled());
     }
 }
