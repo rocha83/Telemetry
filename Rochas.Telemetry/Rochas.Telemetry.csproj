@@ -6,7 +6,7 @@
     <Title>Rochas.Telemetry</Title>
     <Authors>Renato Rocha</Authors>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-    <Version>1.0.0</Version>
+    <Version>1.0.3</Version>
     <Description>A .NET Class Level Telemetry Library</Description>
     <Copyright>Renato Rocha</Copyright>
     <PackageIcon>telemetry.jpg</PackageIcon>
