@@ -1,6 +1,6 @@
 # Rochas.Telemetry
 
-[English](#english) | [Português](#português) | [Español](#español) | [Deutsch](#deutsch) | [Français](#français)
+[English](#english) | [Português](#português) | [Español](#español) | [Français](#français) | [Deutsch](#deutsch)
 
 ---
 
@@ -394,138 +394,6 @@ Licenciado bajo la GNU General Public License v2. Consulte el archivo [LICENSE](
 
 ---
 
-## Deutsch
-
-Rochas.Telemetry ist eine Telemetriebibliothek auf Klassenebene für .NET. Damit können
-Sie jeden Dienst oder jede Komponente ohne aufwendige Einrichtung instrumentieren:
-Wickeln Sie einen Codeteil in einen zeitgesteuerten Observer ein, um zu messen, wie
-lange die Ausführung dauert, oder starten Sie einen Observer auf Dienstebene, der die
-Gesundheit Ihres Prozesses in Echtzeit in regelmäßigen Abständen erfasst.
-
-### Überblick
-
-Die Bibliothek basiert auf zwei Haupttypen:
-
-- **`ComponentObserver`** (implementiert `IComponentObserver`)
-  - Misst die Ausführungszeit jeder Operation über `ExecuteTimed`.
-  - Führt einen In-Memory-Aktivitätsverlauf (System.Diagnostics `Activity`-Datensätze),
-    wenn `ActivityLog` aktiviert ist; darauf wirken `ExportActivityHistory`,
-    `ActivityHistoryCount` und `ClearActivityHistory`.
-  - Nimmt optional einen `ILogger` für Diagnosezwecke entgegen und protokolliert
-    Fehler und Debug-Ereignisse darüber.
-
-- **`ServiceObserver`** (erweitert `ComponentObserver`, implementiert `IServiceObserver`)
-  - Startet eine Hintergrund-Observer-Task mit `StartObserver(duration, interval)`,
-    die in regelmäßigen Abständen Stichproben des laufenden Prozesses erfasst.
-  - Sammelt CPU-Auslastung, Speicher (MB), Anzahl der Threads, Prozesslaufzeit,
-    Observer-Instanzen, Fehler und aufgezeichnete Operationen in einem
-    `RealtimeSnapshot`.
-  - Registriert Prozessmetriken (CPU, Speicher, Threads, Uptime, Instanzen, Fehler)
-    über einen `System.Diagnostics.Metrics`-Meter.
-  - Verwaltet seinen Lebenszyklus mit `StartObserver`, `StopObserver` und
-    `IsObserverEnabled` und stellt seinen Verlauf über `ExportObserverHistory` und
-    `ClearObserverHistory` bereit.
-  - Ermöglicht es Ihnen, Fehler selbst über `RegisterError` zu erfassen.
-
-- **`RealtimeSnapshot`** (`Rochas.Telemetry.Helpers`)
-  - Eine einfache Datenklasse, die eine vom `ServiceObserver` erfasste Stichprobe
-    darstellt, mit `Timestamp`, `CpuPercent`, `Memory`, `Threads`, `Uptime`,
-    `Instances`, `Operations` und `Errors`.
-
-### Funktionen
-
-- Telemetrie auf Klassenebene mit Komponentenbezug, ohne externe Infrastruktur.
-- Zeitgesteuerte Ausführung von `Func<Task>`- und `Func<Task<TResult>>`-Operationen.
-- Aktivitätsverlauf mit Tags für Aufrufzeit und Fehler, auf Wunsch exportierbar.
-- Echtzeit-Snapshots der Dienstgesundheit: CPU, Speicher, Threads und Uptime.
-- Zähler für Observer-Instanzen, aufgezeichnete Operationen und erfasste Fehler.
-- Optionale `ILogger`-Integration für Fehler- und Debug-Protokollierung.
-- Zielplattform `netstandard2.1`, läuft daher auf .NET Core, .NET 5+ und späteren
-  Frameworks.
-
-### Installation
-
-Fügen Sie das Paket über die .NET CLI zu Ihrem Projekt hinzu:
-
-```
-dotnet add package Rochas.Telemetry
-```
-
-### Schnellstart
-
-#### Zeitgesteuerte Komponentenoperationen
-
-Messen Sie, wie lange eine Operation dauert, und behalten Sie ihre Aktivität im Verlauf:
-
-```csharp
-using System;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
-using Rochas.Telemetry;
-
-public class OrderService
-{
-    private readonly ComponentObserver _observer =
-        new ComponentObserver("OrderService", NullLogger.Instance);
-
-    public async Task<Guid> CreateOrderAsync()
-    {
-        return await _observer.ExecuteTimed("CreateOrder", async () =>
-        {
-            await Task.Delay(120);
-            return Guid.NewGuid();
-        });
-    }
-
-    public int RecordedActivities => _observer.ActivityHistoryCount();
-
-    public void ExportActivities() => _observer.ExportActivityHistory();
-}
-```
-
-Der `ILogger`-Parameter ist optional. Wird er übergeben, protokolliert der Observer
-Debug-Ereignisse und Fehlerzusammenfassungen darüber.
-
-#### Echtzeit-Snapshots des Dienstes
-
-Starten Sie einen `ServiceObserver`, der die Gesundheit des Prozesses alle paar Minuten
-erfasst, und prüfen Sie die Snapshots, während sie sich ansammeln:
-
-```csharp
-using System;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
-using Rochas.Telemetry;
-
-var observer = new ServiceObserver("CheckoutWorker", NullLogger.Instance);
-observer.StartObserver(duration: 60, interval: 5);
-
-while (observer.IsObserverEnabled())
-{
-    foreach (var snap in observer.ExportObserverHistory())
-    {
-        Console.WriteLine(
-            $"CPU {snap.CpuPercent}% | Mem {snap.Memory} MB | " +
-            $"Threads {snap.Threads} | Uptime {snap.Uptime}s | " +
-            $"Operations {snap.Operations} | Errors {snap.Errors}");
-    }
-
-    await Task.Delay(TimeSpan.FromSeconds(10));
-}
-
-observer.StopObserver();
-```
-
-`StartObserver` erwartet `duration` und `interval` in Minuten. Solange der Observer
-aktiviert ist, wird jede Stichprobe an seinen Verlauf angehängt und kann mit
-`ExportObserverHistory` gelesen oder exportiert werden.
-
-### Lizenz
-
-Lizenziert unter der GNU General Public License v2. Siehe Datei [LICENSE](LICENSE).
-
----
-
 ## Français
 
 Rochas.Telemetry est une bibliothèque de télémétrie au niveau des classes pour .NET.
@@ -656,3 +524,135 @@ activé, chaque échantillon est ajouté à son historique et peut être lu ou e
 ### Licence
 
 Sous licence GNU General Public License v2. Voir le fichier [LICENSE](LICENSE).
+
+---
+
+## Deutsch
+
+Rochas.Telemetry ist eine Telemetriebibliothek auf Klassenebene für .NET. Damit können
+Sie jeden Dienst oder jede Komponente ohne aufwendige Einrichtung instrumentieren:
+Wickeln Sie einen Codeteil in einen zeitgesteuerten Observer ein, um zu messen, wie
+lange die Ausführung dauert, oder starten Sie einen Observer auf Dienstebene, der die
+Gesundheit Ihres Prozesses in Echtzeit in regelmäßigen Abständen erfasst.
+
+### Überblick
+
+Die Bibliothek basiert auf zwei Haupttypen:
+
+- **`ComponentObserver`** (implementiert `IComponentObserver`)
+  - Misst die Ausführungszeit jeder Operation über `ExecuteTimed`.
+  - Führt einen In-Memory-Aktivitätsverlauf (System.Diagnostics `Activity`-Datensätze),
+    wenn `ActivityLog` aktiviert ist; darauf wirken `ExportActivityHistory`,
+    `ActivityHistoryCount` und `ClearActivityHistory`.
+  - Nimmt optional einen `ILogger` für Diagnosezwecke entgegen und protokolliert
+    Fehler und Debug-Ereignisse darüber.
+
+- **`ServiceObserver`** (erweitert `ComponentObserver`, implementiert `IServiceObserver`)
+  - Startet eine Hintergrund-Observer-Task mit `StartObserver(duration, interval)`,
+    die in regelmäßigen Abständen Stichproben des laufenden Prozesses erfasst.
+  - Sammelt CPU-Auslastung, Speicher (MB), Anzahl der Threads, Prozesslaufzeit,
+    Observer-Instanzen, Fehler und aufgezeichnete Operationen in einem
+    `RealtimeSnapshot`.
+  - Registriert Prozessmetriken (CPU, Speicher, Threads, Uptime, Instanzen, Fehler)
+    über einen `System.Diagnostics.Metrics`-Meter.
+  - Verwaltet seinen Lebenszyklus mit `StartObserver`, `StopObserver` und
+    `IsObserverEnabled` und stellt seinen Verlauf über `ExportObserverHistory` und
+    `ClearObserverHistory` bereit.
+  - Ermöglicht es Ihnen, Fehler selbst über `RegisterError` zu erfassen.
+
+- **`RealtimeSnapshot`** (`Rochas.Telemetry.Helpers`)
+  - Eine einfache Datenklasse, die eine vom `ServiceObserver` erfasste Stichprobe
+    darstellt, mit `Timestamp`, `CpuPercent`, `Memory`, `Threads`, `Uptime`,
+    `Instances`, `Operations` und `Errors`.
+
+### Funktionen
+
+- Telemetrie auf Klassenebene mit Komponentenbezug, ohne externe Infrastruktur.
+- Zeitgesteuerte Ausführung von `Func<Task>`- und `Func<Task<TResult>>`-Operationen.
+- Aktivitätsverlauf mit Tags für Aufrufzeit und Fehler, auf Wunsch exportierbar.
+- Echtzeit-Snapshots der Dienstgesundheit: CPU, Speicher, Threads und Uptime.
+- Zähler für Observer-Instanzen, aufgezeichnete Operationen und erfasste Fehler.
+- Optionale `ILogger`-Integration für Fehler- und Debug-Protokollierung.
+- Zielplattform `netstandard2.1`, läuft daher auf .NET Core, .NET 5+ und späteren
+  Frameworks.
+
+### Installation
+
+Fügen Sie das Paket über die .NET CLI zu Ihrem Projekt hinzu:
+
+```
+dotnet add package Rochas.Telemetry
+```
+
+### Schnellstart
+
+#### Zeitgesteuerte Komponentenoperationen
+
+Messen Sie, wie lange eine Operation dauert, und behalten Sie ihre Aktivität im Verlauf:
+
+```csharp
+using System;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
+using Rochas.Telemetry;
+
+public class OrderService
+{
+    private readonly ComponentObserver _observer =
+        new ComponentObserver("OrderService", NullLogger.Instance);
+
+    public async Task<Guid> CreateOrderAsync()
+    {
+        return await _observer.ExecuteTimed("CreateOrder", async () =>
+        {
+            await Task.Delay(120);
+            return Guid.NewGuid();
+        });
+    }
+
+    public int RecordedActivities => _observer.ActivityHistoryCount();
+
+    public void ExportActivities() => _observer.ExportActivityHistory();
+}
+```
+
+Der `ILogger`-Parameter ist optional. Wird er übergeben, protokolliert der Observer
+Debug-Ereignisse und Fehlerzusammenfassungen darüber.
+
+#### Echtzeit-Snapshots des Dienstes
+
+Starten Sie einen `ServiceObserver`, der die Gesundheit des Prozesses alle paar Minuten
+erfasst, und prüfen Sie die Snapshots, während sie sich ansammeln:
+
+```csharp
+using System;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
+using Rochas.Telemetry;
+
+var observer = new ServiceObserver("CheckoutWorker", NullLogger.Instance);
+observer.StartObserver(duration: 60, interval: 5);
+
+while (observer.IsObserverEnabled())
+{
+    foreach (var snap in observer.ExportObserverHistory())
+    {
+        Console.WriteLine(
+            $"CPU {snap.CpuPercent}% | Mem {snap.Memory} MB | " +
+            $"Threads {snap.Threads} | Uptime {snap.Uptime}s | " +
+            $"Operations {snap.Operations} | Errors {snap.Errors}");
+    }
+
+    await Task.Delay(TimeSpan.FromSeconds(10));
+}
+
+observer.StopObserver();
+```
+
+`StartObserver` erwartet `duration` und `interval` in Minuten. Solange der Observer
+aktiviert ist, wird jede Stichprobe an seinen Verlauf angehängt und kann mit
+`ExportObserverHistory` gelesen oder exportiert werden.
+
+### Lizenz
+
+Lizenziert unter der GNU General Public License v2. Siehe Datei [LICENSE](LICENSE).
